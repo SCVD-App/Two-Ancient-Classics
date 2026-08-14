@@ -534,21 +534,30 @@ function chooseUrAiMove(youPos, cpuPos, aiSide, rollValue, variant, depth = UR_S
 // runic motto and SCVD.app brand mark (deliberately fixed series
 // branding, not per-game content, per the original comment in that file).
 // Only the per-game props (seriesLabel/gameTitle/gameTagline/crawlText)
-// and the INTRO_SEEN_KEY differ below, once per game.
+// and the INTRO_SEEN_KEY differ below, once per game — plus, now,
+// crawlDurationMs. The crawl travels a FIXED distance (-170vh) in
+// whatever time it's given, regardless of how much text is actually in
+// it — so a longer crawlText needs a longer crawlDurationMs or it
+// visibly hasn't cleared the screen before the motto starts fading in on
+// top of it. 26000ms was tuned specifically for Hnefatafl's 724-character
+// crawl; Ur's and NMM's are both longer and get their own values below,
+// scaled to the same characters-per-second rate rather than an arbitrary
+// flat add-on.
 const TITLE_CARD_MS = 3500;
-const CRAWL_DURATION_MS = 26000;
+const CRAWL_DURATION_MS = 26000; // default, used if a game doesn't pass its own crawlDurationMs
 const CRAWL_FADE_OVERLAP_MS = 3000;
 const MOTTO_MS = 7000;
 const BRAND_MS = 4000;
 
-const CRAWL_END_MS = TITLE_CARD_MS + CRAWL_DURATION_MS;
-const MOTTO_DELAY_MS = CRAWL_END_MS - CRAWL_FADE_OVERLAP_MS;
-const BRAND_DELAY_MS = MOTTO_DELAY_MS + MOTTO_MS;
-const INTRO_TOTAL_MS = BRAND_DELAY_MS + BRAND_MS;
+function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, motto, mottoFont, mottoFontSize, crawlDurationMs, onDone }) {
+  const crawlMs = crawlDurationMs || CRAWL_DURATION_MS;
+  const crawlEndMs = TITLE_CARD_MS + crawlMs;
+  const mottoDelayMs = crawlEndMs - CRAWL_FADE_OVERLAP_MS;
+  const brandDelayMs = mottoDelayMs + MOTTO_MS;
+  const introTotalMs = brandDelayMs + BRAND_MS;
 
-function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, onDone }) {
   useEffect(() => {
-    const timer = setTimeout(onDone, INTRO_TOTAL_MS);
+    const timer = setTimeout(onDone, introTotalMs);
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -602,7 +611,7 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, onDone }) 
         }}>
           <div style={{
             position: "absolute", left: "50%", top: "100%", width: "92%", maxWidth: 560,
-            animation: `crawlUp ${CRAWL_DURATION_MS}ms linear forwards`,
+            animation: `crawlUp ${crawlMs}ms linear forwards`,
             animationDelay: `${TITLE_CARD_MS}ms`,
             opacity: 0, transform: "translateX(-50%) translateY(0)",
           }}>
@@ -623,14 +632,14 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, onDone }) 
         position: "absolute", inset: 0, display: "flex", flexDirection: "column",
         alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 30px",
         opacity: 0, animation: `mottoFade ${MOTTO_MS}ms ease forwards`,
-        animationDelay: `${MOTTO_DELAY_MS}ms`,
+        animationDelay: `${mottoDelayMs}ms`,
       }}>
-        {[["ᚠᚬᚱᛏᚢᚾᛅ", "(Fortune)"], ["ᚠᚬᚢᚬᚢᚱᛋ", "(Favours)"], ["ᚦᛅ ᛫ ᛒᚱᚬᚢᛅ", "(The Brave)"]].map(([rune, gloss], i) => (
+        {(motto || [["ᚠᚬᚱᛏᚢᚾᛅ", "(Fortune)"], ["ᚠᚬᚢᚬᚢᚱᛋ", "(Favours)"], ["ᚦᛅ ᛫ ᛒᚱᚬᚢᛅ", "(The Brave)"]]).map(([text, gloss], i) => (
           <React.Fragment key={i}>
-            <div style={{ fontFamily: "'Noto Sans Runic', serif", fontSize: 42, letterSpacing: 3, color: "#e8c468", textShadow: "0 0 16px rgba(232,196,104,0.5)", marginTop: i === 0 ? 0 : 26 }}>
-              {rune}
+            <div style={{ fontFamily: mottoFont || "'Noto Sans Runic', serif", fontSize: mottoFontSize || 42, letterSpacing: 3, color: "#e8c468", textShadow: "0 0 16px rgba(232,196,104,0.5)", marginTop: i === 0 ? 0 : 26 }}>
+              {text}
             </div>
-            <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 29, color: "#8b9a97", marginTop: 6 }}>
+            <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 20, color: "#8b9a97", marginTop: 10, maxWidth: 320 }}>
               {gloss}
             </div>
           </React.Fragment>
@@ -641,7 +650,7 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, onDone }) 
         position: "absolute", inset: 0, display: "flex", flexDirection: "column",
         alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 30px",
         opacity: 0, animation: `brandFade ${BRAND_MS}ms ease forwards`,
-        animationDelay: `${BRAND_DELAY_MS}ms`,
+        animationDelay: `${brandDelayMs}ms`,
       }}>
         <div style={{ fontFamily: "'Noto Sans Runic', serif", fontSize: 38, letterSpacing: 4, color: "#e8c468", textShadow: "0 0 22px rgba(232,196,104,0.6)" }}>
           ᛋᚴᚢᛏ ᛫ ᚬᛒᛒ
@@ -996,6 +1005,10 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
           gameTitle="ROYAL GAME OF UR"
           gameTagline="~4,600-year-old race game · seven pieces, four dice, one road home"
           crawlText={UR_CRAWL}
+          crawlDurationMs={32000}
+          motto={[["ni2-tej3-je2 nam-sag9-ga in-tu-ud", "\"Fear of god creates good fortune\" — Sumerian proverb, Collection 26, Electronic Text Corpus of Sumerian Literature (Oxford), c. 3rd millennium BC"]]}
+          mottoFont="Georgia, serif"
+          mottoFontSize={26}
           onDone={dismissIntro}
         />
       )}
@@ -2265,6 +2278,10 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
           gameTitle="NINE MEN'S MORRIS"
           gameTagline="~3,400-year-old strategy game · no dice, no luck, just the mill"
           crawlText={NMM_CRAWL}
+          crawlDurationMs={31000}
+          motto={[["FORTES FORTUNA ADIUVAT", "\"Fortune Favours The Brave\" — Terence, Phormio, 161 BC"]]}
+          mottoFont="Georgia, serif"
+          mottoFontSize={26}
           onDone={dismissIntro}
         />
       )}
