@@ -46,6 +46,45 @@ const THEMES = {
     accent: "#35d0a0", accentSoft: "#123028",
     text: "#ece7da", muted: "#8b9a97",
   },
+  // Pro tones — same names and exact colour values as Hnefatafl/Jumpin'
+  // Pin, for a consistent feel across the whole Ancient Games series.
+  // holeShadow/lineColor have no Hnefatafl equivalent (that board has no
+  // shared-line geometry, and its shadow field is named `restricted`) —
+  // derived here the same way Hnefatafl derived its own extra field:
+  // lineColor matches each tone's own panelBorder (exactly how the Dark
+  // theme above already relates the two), holeShadow stays a uniform dark
+  // inset since it's a depth cue, not a hero colour that needs to shift
+  // per tone.
+  sandbar: {
+    tier: "pro",
+    name: "Sandbar Gold",
+    bg: "#241a10", panel: "#3a2a17", panelBorder: "#5c4322",
+    holeEmpty: "#160f08", holeShadow: "inset 0 2px 4px rgba(0,0,0,0.6)", lineColor: "#5c4322",
+    pegFrom: "#ffd98a", pegTo: "#c17a1f",
+    accent: "#ff9d4d", accentSoft: "#4a2f14",
+    text: "#fbe9d0", muted: "#c2a37c",
+    swatch: "linear-gradient(135deg,#ffd98a,#c17a1f)",
+  },
+  channel: {
+    tier: "pro",
+    name: "Deep Channel",
+    bg: "#0a1020", panel: "#131c33", panelBorder: "#243256",
+    holeEmpty: "#05070f", holeShadow: "inset 0 2px 4px rgba(0,0,0,0.6)", lineColor: "#243256",
+    pegFrom: "#9fd8ff", pegTo: "#2f6fa8",
+    accent: "#5fd0ff", accentSoft: "#122844",
+    text: "#e4edff", muted: "#7f8db3",
+    swatch: "linear-gradient(135deg,#9fd8ff,#2f6fa8)",
+  },
+  curves: {
+    tier: "pro",
+    name: "Chasin' Curves",
+    bg: "#0f1216", panel: "#1a1e24", panelBorder: "#c9a24a55",
+    holeEmpty: "#0a0c0f", holeShadow: "inset 0 2px 4px rgba(0,0,0,0.6)", lineColor: "#c9a24a55",
+    pegFrom: "#e6cf9a", pegTo: "#8f1d1d",
+    accent: "#c9a24a", accentSoft: "#2a1414",
+    text: "#f2e9d8", muted: "#a89a7c",
+    swatch: "linear-gradient(135deg,#e6cf9a,#8f1d1d)",
+  },
 };
 const CPU_FROM = "#7fe8c9";
 const CPU_TO = "#1c7a5e";
@@ -126,6 +165,55 @@ async function bundleApiPost(path, body) {
   const res = await fetch(`${BUNDLE_API_BASE}${path}`, {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}),
   });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+
+// ---------- Online play ----------
+// Talks to the SAME Worker built for Hnefatafl's own online mode
+// (ancient-games-online-worker.js) — it was deliberately built with a
+// gameType field from the start so this moment would be cheap. Free,
+// unmetered, no account required, same "fog of war" design as Hnefatafl's:
+// nothing here is discoverable, only reachable by whoever was actually
+// sent the link.
+//
+// TODO before shipping: replace with the real deployed Worker URL.
+const ONLINE_API_BASE = "https://ancient-games-online.emblen-scott.workers.dev";
+const ONLINE_GAME_STORAGE_KEY = "two_ancient_classics_online_game_v1";
+
+function loadOnlineGameRecord() {
+  try {
+    const raw = localStorage.getItem(ONLINE_GAME_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (e) { return null; }
+}
+function saveOnlineGameRecord(rec) {
+  try { localStorage.setItem(ONLINE_GAME_STORAGE_KEY, JSON.stringify(rec)); } catch (e) { /* ignore */ }
+}
+function clearOnlineGameRecord() {
+  try { localStorage.removeItem(ONLINE_GAME_STORAGE_KEY); } catch (e) { /* ignore */ }
+}
+function getInviteTokenFromUrl() {
+  try { return new URLSearchParams(window.location.search).get("invite"); } catch (e) { return null; }
+}
+function stripInviteFromUrl() {
+  try {
+    const url = new URL(window.location.href);
+    url.searchParams.delete("invite");
+    window.history.replaceState({}, "", url.toString());
+  } catch (e) { /* ignore */ }
+}
+async function onlineApiGet(path) {
+  const res = await fetch(`${ONLINE_API_BASE}${path}`);
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
+  return data;
+}
+async function onlineApiPost(path, body, secret) {
+  const headers = { "Content-Type": "application/json" };
+  if (secret) headers["X-Player-Secret"] = secret;
+  const res = await fetch(`${ONLINE_API_BASE}${path}`, { method: "POST", headers, body: JSON.stringify(body || {}) });
   const data = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(data.error || `Request failed (${res.status})`);
   return data;
@@ -445,6 +533,16 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
   const GAME_KEY = "ur";
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
+  const [upsell, setUpsell] = useState(null);
+  function selectTheme(key) {
+    const theme = THEMES[key];
+    if (theme.tier === "pro" && !isPro) {
+      setUpsell(theme.name);
+      setTimeout(() => setUpsell(null), 2200);
+      return;
+    }
+    setThemeKey(key);
+  }
   const [mode, setMode] = useState("challenge"); // "play" (hotseat) | "challenge" (vs AI)
   const [variantKey, setVariantKey] = useState(UR_DEFAULT_VARIANT_KEY);
   const variant = UR_VARIANTS[variantKey];
@@ -836,6 +934,42 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
             <option key={v.key} value={v.key}>{v.name} — {v.subtitle}</option>
           ))}
         </select>
+      </div>
+
+      {/* Pro tone picker — identical tones, colours, and lock/upsell
+          behaviour as Hnefatafl and Jumpin' Pin, for a consistent feel
+          across the whole series. One Pro purchase, shared across both
+          games in this bundle, unlocks these here too. */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16, flexWrap: "wrap", justifyContent: "center" }}>
+        {Object.entries(THEMES)
+          .filter(([, v]) => v.tier === "pro")
+          .map(([key, v]) => (
+            <button
+              key={key}
+              onClick={() => selectTheme(key)}
+              title={v.name}
+              style={{
+                position: "relative", width: 30, height: 30, borderRadius: "50%",
+                border: themeKey === key ? `2px solid ${t.accent}` : `1px solid ${t.panelBorder}`,
+                background: v.swatch, cursor: "pointer", padding: 0,
+              }}
+            >
+              {!isPro && (
+                <span style={{
+                  position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+                  background: "rgba(0,0,0,0.45)", borderRadius: "50%", fontSize: 12,
+                }}>
+                  🔒
+                </span>
+              )}
+            </button>
+          ))}
+        <span style={{ fontSize: 10, color: t.muted, marginLeft: 2 }}>PRO TONES</span>
+        {upsell && (
+          <span style={{ fontSize: 11, color: t.accent, fontWeight: 700, marginLeft: 6 }}>
+            🔒 {upsell} is a Pro tone — unlock unlimited play to use it.
+          </span>
+        )}
       </div>
 
       {/* Stats readout — same visual language as Jumpin' Pin's MOVES/PEGS/SCORE row */}
@@ -1282,11 +1416,373 @@ function PieceStack({ t, label, hand, captured, pegFrom, pegTo, width }) {
   );
 }
 
+// Deliberately plainer visual treatment than the local game — no PieceStack
+// component, no capture pop animations. Same principle as Hnefatafl's own
+// online mode: prove the feature works first, polish once it's proven
+// itself with real friend-pairs.
+function NmmOnlineGameView({ t, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm, onBack }) {
+  const GAME_KEY = "nmm";
+  const [phase, setPhase] = useState("loading"); // loading | menu | invitePending | joinPreview | active
+  const [myRecord, setMyRecord] = useState(() => loadOnlineGameRecord());
+  const [game, setGame] = useState(null);
+  const [inviteUrl, setInviteUrl] = useState("");
+  const [joinPreview, setJoinPreview] = useState(null);
+  const [joinToken, setJoinToken] = useState(null);
+  const [selected, setSelected] = useState(null);
+  const [pendingLocalRemoval, setPendingLocalRemoval] = useState(null); // { primary, removable: Set }
+  const [errorMsg, setErrorMsg] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [copyLabel, setCopyLabel] = useState("Copy Link");
+  const [gateActive, setGateActive] = useState(() => !isPro && isQuotaExhausted(freemium, GAME_KEY, "online"));
+  const wonRef = useRef(false);
+
+  useEffect(() => {
+    (async () => {
+      if (myRecord && myRecord.gameId && myRecord.gameType === "nmm") {
+        try {
+          const state = await onlineApiGet(`/games/${myRecord.gameId}/state`);
+          setGame(state);
+          wonRef.current = state.status === "finished";
+          setPhase(state.status === "waiting" ? "invitePending" : "active");
+          return;
+        } catch (e) {
+          clearOnlineGameRecord();
+          setMyRecord(null);
+        }
+      }
+      const token = getInviteTokenFromUrl();
+      if (token) {
+        try {
+          const preview = await onlineApiGet(`/invite/${token}`);
+          if (preview.gameType !== "nmm") {
+            setErrorMsg("That invite is for a different game.");
+            stripInviteFromUrl();
+            setPhase("menu");
+            return;
+          }
+          setJoinToken(token);
+          setJoinPreview(preview);
+          setPhase("joinPreview");
+          return;
+        } catch (e) {
+          setErrorMsg("That invite link isn't valid anymore — ask your friend to send a new one.");
+          stripInviteFromUrl();
+        }
+      }
+      setPhase("menu");
+    })();
+    // eslint-disable-next-line
+  }, []);
+
+  useEffect(() => {
+    if (phase !== "invitePending" && phase !== "active") return;
+    if (!myRecord?.gameId) return;
+    const timer = setInterval(async () => {
+      try {
+        const state = await onlineApiGet(`/games/${myRecord.gameId}/state`);
+        setGame(state);
+        if (phase === "invitePending" && state.status === "active") setPhase("active");
+        if (state.status === "finished" && !wonRef.current) {
+          wonRef.current = true;
+          onGameCompleted(GAME_KEY, "online");
+        }
+      } catch (e) { /* transient hiccup, try again next tick */ }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [phase, myRecord]);
+
+  async function createInvite() {
+    if (!isPro && isQuotaExhausted(freemium, GAME_KEY, "online")) { setGateActive(true); return; }
+    setBusy(true);
+    setErrorMsg("");
+    try {
+      const res = await onlineApiPost("/invite/create", { gameType: "nmm", variant: NMM_DEFAULT_VARIANT_KEY });
+      const rec = { gameId: res.gameId, secret: res.hostSecret, side: "you", gameType: "nmm", variant: res.variant };
+      saveOnlineGameRecord(rec);
+      setMyRecord(rec);
+      setInviteUrl(res.url);
+      wonRef.current = false;
+      setPhase("invitePending");
+    } catch (e) {
+      setErrorMsg(e.message || "Couldn't create an invite right now.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function joinGame() {
+    if (!joinToken) return;
+    if (!isPro && isQuotaExhausted(freemium, GAME_KEY, "online")) { setGateActive(true); return; }
+    setBusy(true);
+    setErrorMsg("");
+    try {
+      const res = await onlineApiPost(`/invite/${joinToken}/redeem`, {});
+      const rec = { gameId: res.gameId, secret: res.guestSecret, side: res.guestSide, gameType: "nmm", variant: res.variant };
+      saveOnlineGameRecord(rec);
+      setMyRecord(rec);
+      stripInviteFromUrl();
+      wonRef.current = false;
+      const state = await onlineApiGet(`/games/${res.gameId}/state`);
+      setGame(state);
+      setPhase("active");
+    } catch (e) {
+      setErrorMsg(e.message || "Couldn't join that game — the link may have just been used.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function leaveGame() {
+    clearOnlineGameRecord();
+    setMyRecord(null);
+    setGame(null);
+    setSelected(null);
+    setPendingLocalRemoval(null);
+    setPhase("menu");
+  }
+
+  async function shareInvite() {
+    try {
+      if (navigator.share) await navigator.share({ title: "Nine Men's Morris", text: "Join me for a game of Nine Men's Morris:", url: inviteUrl });
+      else await copyInvite();
+    } catch (e) { /* cancelled share sheet, not an error */ }
+  }
+  async function copyInvite() {
+    try {
+      await navigator.clipboard.writeText(inviteUrl);
+      setCopyLabel("Copied!");
+      setTimeout(() => setCopyLabel("Copy Link"), 1800);
+    } catch (e) { /* clipboard denied — link is still shown to copy manually */ }
+  }
+
+  const variant = NMM_VARIANTS[game?.variant] || NMM_VARIANTS[NMM_DEFAULT_VARIANT_KEY];
+  const mySide = myRecord?.side;
+  const myTurn = game && game.status === "active" && game.turn === mySide;
+  const inPlacementPhase = game ? !variant.laskerHybrid && (game.youHand > 0 || game.cpuHand > 0) : false;
+  const myHand = game ? (mySide === "you" ? game.youHand : game.cpuHand) : 0;
+  const canPlaceNow = variant.laskerHybrid ? myHand > 0 : (inPlacementPhase && myHand > 0);
+  const canMoveNow = variant.laskerHybrid || !inPlacementPhase;
+  const myOnBoard = game ? game.points.filter((p) => p === mySide).length : 0;
+  const myFlying = variant.flyingEnabled && !inPlacementPhase && myOnBoard === 3;
+
+  const legalDestSet = useMemo(() => {
+    if (!game || selected === null || !myTurn) return new Set();
+    return new Set(legalDestinations(game.points, selected, myFlying));
+  }, [game, selected, myTurn, myFlying]);
+
+  // Submits a fully-decided composite move (mill removal, if any, already
+  // chosen) to the server — the actual source of truth. Client-side mill
+  // pre-detection below only exists to drive the two-tap "place, then pick
+  // who to remove" UI; the server independently re-derives whether a mill
+  // formed and never trusts this client's opinion of it.
+  async function submitMove(primary, removeIdx) {
+    setBusy(true);
+    setErrorMsg("");
+    try {
+      const updated = await onlineApiPost(`/games/${myRecord.gameId}/move`, { move: { primary, removeIdx } }, myRecord.secret);
+      setGame(updated);
+      if (updated.status === "finished" && !wonRef.current) {
+        wonRef.current = true;
+        onGameCompleted(GAME_KEY, "online");
+      }
+    } catch (e) {
+      setErrorMsg(e.message || "That move didn't go through — the board may have just changed.");
+    } finally {
+      setPendingLocalRemoval(null);
+      setSelected(null);
+      setBusy(false);
+    }
+  }
+
+  function tryPrimary(primary) {
+    setSelected(null);
+    const tentative = game.points.slice();
+    if (primary.type === "move") tentative[primary.from] = null;
+    tentative[primary.to] = mySide;
+    const formed = POINT_MILLS[primary.to].some((mill) => millComplete(tentative, mySide, mill));
+    if (!formed) { submitMove(primary, null); return; }
+    const oppSide = mySide === "you" ? "cpu" : "you";
+    const oppPieces = [];
+    for (let i = 0; i < 24; i++) if (tentative[i] === oppSide) oppPieces.push(i);
+    const inMill = pointsInMills(tentative, oppSide);
+    const removable = oppPieces.filter((i) => !inMill.has(i));
+    setPendingLocalRemoval({ primary, removable: new Set(removable.length > 0 ? removable : oppPieces) });
+  }
+
+  function handlePointClick(idx) {
+    if (!game || !myTurn || busy) return;
+    if (pendingLocalRemoval) {
+      if (!pendingLocalRemoval.removable.has(idx)) return;
+      submitMove(pendingLocalRemoval.primary, idx);
+      return;
+    }
+    if (canPlaceNow && game.points[idx] === null) { tryPrimary({ type: "place", to: idx }); return; }
+    if (selected === null) {
+      if (game.points[idx] === mySide && canMoveNow && legalDestinations(game.points, idx, myFlying).length > 0) setSelected(idx);
+      return;
+    }
+    if (legalDestSet.has(idx)) {
+      tryPrimary({ type: "move", from: selected, to: idx });
+    } else if (game.points[idx] === mySide) {
+      setSelected(idx);
+    } else {
+      setSelected(null);
+    }
+  }
+
+  const wrap = { display: "flex", flexDirection: "column", alignItems: "center", width: "100%", maxWidth: 460 };
+
+  if (gateActive) {
+    return (
+      <FreemiumGate
+        t={t} gameLabel="Nine Men's Morris" modeLabel="Online" onBack={onBack}
+        onUnlock={onUnlock} unlocking={unlocking} checkoutError={checkoutError}
+        restoreEmail={restoreEmail} setRestoreEmail={setRestoreEmail} restoreStatus={restoreStatus}
+        onSubmitRestore={onSubmitRestore} showRestoreForm={showRestoreForm} setShowRestoreForm={setShowRestoreForm}
+      />
+    );
+  }
+
+  if (phase === "loading") return <div style={{ ...wrap, color: t.muted, fontSize: 13, padding: 30 }}>Loading…</div>;
+
+  if (phase === "menu") {
+    const count = freemium.counts[freemiumSlotKey(GAME_KEY, "online")] || 0;
+    const remaining = Math.max(0, FREE_GAMES_PER_MODE_PER_DAY - count);
+    return (
+      <div style={wrap}>
+        <div style={{ fontSize: 14, color: t.text, textAlign: "center", lineHeight: 1.6, marginBottom: 10 }}>
+          Send a friend a private link and play a game together — no account needed. Only someone with the exact link can join; there's no public lobby or search.
+        </div>
+        <div style={{ fontSize: 12, color: t.muted, textAlign: "center", marginBottom: 16 }}>
+          {isPro ? "Unlimited online games — thanks for going Pro." : `${remaining} of ${FREE_GAMES_PER_MODE_PER_DAY} free online games left today.`}
+        </div>
+        <button onClick={createInvite} disabled={busy} style={{ ...btnStyle(t, busy, true), padding: "12px 22px", fontSize: 14 }}>
+          {busy ? "Creating…" : "🤝 Invite a Friend"}
+        </button>
+        {errorMsg && <div style={{ color: "#ff6b5b", fontSize: 12, marginTop: 12, textAlign: "center" }}>{errorMsg}</div>}
+      </div>
+    );
+  }
+
+  if (phase === "joinPreview") {
+    return (
+      <div style={wrap}>
+        <div style={{ fontSize: 15, color: t.text, textAlign: "center", lineHeight: 1.6, marginBottom: 16 }}>
+          You've been invited to a game of Nine Men's Morris{joinPreview?.variant ? ` (${NMM_VARIANTS[joinPreview.variant]?.key === joinPreview.variant ? joinPreview.variant : joinPreview.variant} rules)` : ""}.
+        </div>
+        <button onClick={joinGame} disabled={busy} style={{ ...btnStyle(t, busy, true), padding: "12px 22px", fontSize: 14 }}>
+          {busy ? "Joining…" : "⚔️ Join Game"}
+        </button>
+        {errorMsg && <div style={{ color: "#ff6b5b", fontSize: 12, marginTop: 12, textAlign: "center" }}>{errorMsg}</div>}
+      </div>
+    );
+  }
+
+  if (phase === "invitePending") {
+    return (
+      <div style={wrap}>
+        <div style={{ fontSize: 14, color: t.text, textAlign: "center", marginBottom: 14 }}>
+          Waiting for your friend to open the link and join…
+        </div>
+        <div style={{
+          width: "100%", padding: "10px 12px", borderRadius: 8, border: `1px solid ${t.panelBorder}`,
+          background: t.panel, color: t.muted, fontSize: 12, wordBreak: "break-all", marginBottom: 10, textAlign: "center",
+        }}>
+          {inviteUrl}
+        </div>
+        <div style={{ display: "flex", gap: 8 }}>
+          <button onClick={shareInvite} style={{ ...btnStyle(t, false), fontSize: 13 }}>📤 Share</button>
+          <button onClick={copyInvite} style={{ ...btnStyle(t, false), fontSize: 13 }}>{copyLabel}</button>
+          <button onClick={leaveGame} style={{ ...btnStyle(t, false), fontSize: 13 }}>Cancel</button>
+        </div>
+      </div>
+    );
+  }
+
+  if (!game) return <div style={{ ...wrap, color: t.muted, fontSize: 13, padding: 30 }}>Loading…</div>;
+
+  const CELL = 26, PAD = 24, BOARD_PX = 6 * CELL + PAD * 2;
+
+  return (
+    <div style={wrap}>
+      <div style={{ fontSize: 13, color: t.text, textAlign: "center", marginBottom: 6 }}>
+        {game.status === "finished"
+          ? (game.winner === mySide ? "You won!" : "Your friend won.")
+          : pendingLocalRemoval
+          ? "Mill! Tap one of your friend's pieces to remove it."
+          : myTurn ? "Your move." : "Waiting for your friend's move…"}
+      </div>
+      <div style={{ fontSize: 11, color: t.muted, marginBottom: 12 }}>
+        You: {game.points.filter((p) => p === mySide).length} on board{myHand > 0 ? ` (+${myHand} in hand)` : ""}
+      </div>
+
+      <div style={{ position: "relative", width: BOARD_PX, height: BOARD_PX, background: t.panel, borderRadius: 14, boxShadow: `inset 0 0 0 1px ${t.panelBorder}` }}>
+        {EDGES.map(([a, b], i) => {
+          const pa = POINTS[a], pb = POINTS[b];
+          const x1 = PAD + pa.x * CELL, y1 = PAD + pa.y * CELL;
+          const x2 = PAD + pb.x * CELL, y2 = PAD + pb.y * CELL;
+          const horizontal = y1 === y2;
+          const style = horizontal
+            ? { left: Math.min(x1, x2), top: y1 - 1, width: Math.abs(x2 - x1), height: 2 }
+            : { left: x1 - 1, top: Math.min(y1, y2), width: 2, height: Math.abs(y2 - y1) };
+          return <div key={i} style={{ position: "absolute", background: t.lineColor, ...style }} />;
+        })}
+        {POINTS.map((p, idx) => {
+          const x = PAD + p.x * CELL, y = PAD + p.y * CELL;
+          const side = game.points[idx];
+          const isDest = legalDestSet.has(idx);
+          const isRemovable = pendingLocalRemoval && pendingLocalRemoval.removable.has(idx);
+          const isSelected = selected === idx;
+          const size = 22;
+          return (
+            <div key={idx} onClick={() => handlePointClick(idx)} style={{
+              position: "absolute", left: x - 14, top: y - 14, width: 28, height: 28,
+              display: "flex", alignItems: "center", justifyContent: "center",
+              cursor: myTurn ? "pointer" : "default",
+            }}>
+              {!side && (
+                <div style={{
+                  width: 10, height: 10, borderRadius: "50%", background: t.holeEmpty,
+                  boxShadow: isDest ? `0 0 0 3px ${t.accent}` : isRemovable ? "0 0 0 3px #ff6b57" : "inset 0 1px 2px rgba(0,0,0,0.5)",
+                }} />
+              )}
+              {side && (
+                <div style={{
+                  width: size, height: size, borderRadius: "50%",
+                  background: side === "you"
+                    ? `radial-gradient(circle at 35% 30%, ${t.pegFrom}, ${t.pegTo})`
+                    : `radial-gradient(circle at 35% 30%, ${CPU_FROM}, ${CPU_TO})`,
+                  boxShadow: isSelected ? `0 0 0 3px ${t.accent}` : isRemovable ? "0 0 0 3px #ff6b57" : "0 2px 3px rgba(0,0,0,0.5)",
+                }} />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      {errorMsg && <div style={{ color: "#ff6b5b", fontSize: 12, marginTop: 10, textAlign: "center" }}>{errorMsg}</div>}
+      <button onClick={leaveGame} style={{ ...btnStyle(t, false), fontSize: 12, marginTop: 14 }}>
+        {game.status === "finished" ? "Leave Game" : "Forfeit & Leave"}
+      </button>
+    </div>
+  );
+}
+
 function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   const GAME_KEY = "nmm";
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
-  const [mode, setMode] = useState("challenge"); // "play" (hotseat) | "challenge" (vs AI)
+  const [upsell, setUpsell] = useState(null);
+  function selectTheme(key) {
+    const theme = THEMES[key];
+    if (theme.tier === "pro" && !isPro) {
+      setUpsell(theme.name);
+      setTimeout(() => setUpsell(null), 2200);
+      return;
+    }
+    setThemeKey(key);
+  }
+  const [mode, setMode] = useState(() => (getInviteTokenFromUrl() ? "online" : "challenge")); // "play" (hotseat) | "challenge" (vs AI) | "online"
   const [variantKey, setVariantKey] = useState(NMM_DEFAULT_VARIANT_KEY);
   const variant = NMM_VARIANTS[variantKey];
   const [gateActive, setGateActive] = useState(() => !isPro && isQuotaExhausted(freemium, GAME_KEY, "challenge"));
@@ -1539,6 +2035,18 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
     );
   }
 
+  if (mode === "online") {
+    return (
+      <NmmOnlineGameView
+        t={t} isPro={isPro} freemium={freemium} onGameCompleted={onGameCompleted}
+        onUnlock={onUnlock} unlocking={unlocking} checkoutError={checkoutError}
+        restoreEmail={restoreEmail} setRestoreEmail={setRestoreEmail} restoreStatus={restoreStatus}
+        onSubmitRestore={onSubmitRestore} showRestoreForm={showRestoreForm} setShowRestoreForm={setShowRestoreForm}
+        onBack={onBack}
+      />
+    );
+  }
+
   return (
     <div style={{ minHeight: "100vh", background: t.bg, color: t.text, fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column", alignItems: "center", padding: "20px 12px 40px", transition: "background 200ms ease, color 200ms ease" }}>
 
@@ -1608,6 +2116,7 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
         </button>
         <button onClick={() => handleSetMode("challenge")} style={pillStyle(t, mode === "challenge")}>🤖 Challenge</button>
         <button onClick={() => handleSetMode("play")} style={pillStyle(t, mode === "play")}>🧑‍🤝‍🧑 Play</button>
+        <button onClick={() => setMode("online")} style={pillStyle(t, mode === "online")}>🤝 Online</button>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
@@ -1624,6 +2133,42 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
             <option key={v.key} value={v.key}>{v.name} — {v.subtitle}</option>
           ))}
         </select>
+      </div>
+
+      {/* Pro tone picker — identical tones, colours, and lock/upsell
+          behaviour as Hnefatafl and Jumpin' Pin, for a consistent feel
+          across the whole series. One Pro purchase, shared across both
+          games in this bundle, unlocks these here too. */}
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16, flexWrap: "wrap", justifyContent: "center" }}>
+        {Object.entries(THEMES)
+          .filter(([, v]) => v.tier === "pro")
+          .map(([key, v]) => (
+            <button
+              key={key}
+              onClick={() => selectTheme(key)}
+              title={v.name}
+              style={{
+                position: "relative", width: 30, height: 30, borderRadius: "50%",
+                border: themeKey === key ? `2px solid ${t.accent}` : `1px solid ${t.panelBorder}`,
+                background: v.swatch, cursor: "pointer", padding: 0,
+              }}
+            >
+              {!isPro && (
+                <span style={{
+                  position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center",
+                  background: "rgba(0,0,0,0.45)", borderRadius: "50%", fontSize: 12,
+                }}>
+                  🔒
+                </span>
+              )}
+            </button>
+          ))}
+        <span style={{ fontSize: 10, color: t.muted, marginLeft: 2 }}>PRO TONES</span>
+        {upsell && (
+          <span style={{ fontSize: 11, color: t.accent, fontWeight: 700, marginLeft: 6 }}>
+            🔒 {upsell} is a Pro tone — unlock unlimited play to use it.
+          </span>
+        )}
       </div>
 
       <div style={{ display: "flex", gap: 18, marginBottom: 14, fontFamily: "'Courier New', monospace", fontSize: 13, background: t.panel, border: `1px solid ${t.panelBorder}`, borderRadius: 10, padding: "8px 18px" }}>
@@ -1768,7 +2313,7 @@ function GameCard({ t, title, subtitle, blurb, onClick }) {
 function AncientGamesBundle() {
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
-  const [activeGame, setActiveGame] = useState(null); // null | "ur" | "nmm"
+  const [activeGame, setActiveGame] = useState(() => (getInviteTokenFromUrl() ? "nmm" : null)); // null | "ur" | "nmm" — auto-opens NMM if an invite link brought you here (the only game online play supports so far)
 
   // ---------- Bundle-wide Pro + freemium ----------
   const [isPro, setIsPro] = useState(() => !!loadProRecord());
