@@ -116,7 +116,7 @@ function writeProRecord(record) {
 // two-step process as the Hnefatafl online-play Worker — create it in the
 // Cloudflare dashboard, bind its KV namespaces, set ALLOWED_ORIGIN/
 // GAME_URL, then swap this placeholder for the real *.workers.dev address.
-const BUNDLE_API_BASE = "https://ancient-games-bundle-payments.YOUR-SUBDOMAIN.workers.dev";
+const BUNDLE_API_BASE = "https://two-ancient-classics.emblen-scott.workers.dev";
 
 async function bundleApiPost(path, body) {
   const res = await fetch(`${BUNDLE_API_BASE}${path}`, {
@@ -130,7 +130,7 @@ async function bundleApiPost(path, body) {
 // Generic Pro-unlock gate — reused by both games. gameLabel/mode are just
 // for the copy ("You've played your 3 free Royal Game of Ur Challenge
 // games today"); the actual quota check and Pro purchase are bundle-wide.
-function FreemiumGate({ t, gameLabel, modeLabel, onBack, onUnlock, unlocking, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
+function FreemiumGate({ t, gameLabel, modeLabel, onBack, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   return (
     <div style={{ minHeight: "100vh", background: t.bg, color: t.text, display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 24px", fontFamily: "system-ui, -apple-system, sans-serif", textAlign: "center", position: "relative" }}>
       {onBack && (
@@ -144,6 +144,9 @@ function FreemiumGate({ t, gameLabel, modeLabel, onBack, onUnlock, unlocking, re
       <button onClick={onUnlock} disabled={unlocking} style={{ ...btnStyle(t, unlocking, true), padding: "12px 22px", fontSize: 14, marginBottom: 14 }}>
         {unlocking ? "Opening checkout…" : "✓ Unlock Both Games — $2"}
       </button>
+      {checkoutError && (
+        <div style={{ fontSize: 12, color: "#ff6b5b", maxWidth: 300, marginBottom: 14, lineHeight: 1.5 }}>{checkoutError}</div>
+      )}
       {!showRestoreForm ? (
         <button onClick={() => setShowRestoreForm(true)} style={{ fontSize: 12, color: t.muted, background: "none", border: "none", cursor: "pointer", textDecoration: "underline" }}>
           Already purchased? Restore it
@@ -434,7 +437,7 @@ function chooseUrAiMove(youPos, cpuPos, aiSide, rollValue, variant, depth = UR_S
   return bestMove;
 }
 
-function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
+function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   const GAME_KEY = "ur";
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
@@ -688,7 +691,7 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
     return (
       <FreemiumGate
         t={t} gameLabel="Royal Game of Ur" modeLabel={mode === "play" ? "Play" : "Challenge"} onBack={onBack}
-        onUnlock={onUnlock} unlocking={unlocking}
+        onUnlock={onUnlock} unlocking={unlocking} checkoutError={checkoutError}
         restoreEmail={restoreEmail} setRestoreEmail={setRestoreEmail} restoreStatus={restoreStatus}
         onSubmitRestore={onSubmitRestore} showRestoreForm={showRestoreForm} setShowRestoreForm={setShowRestoreForm}
       />
@@ -1275,7 +1278,7 @@ function PieceStack({ t, label, hand, captured, pegFrom, pegTo, width }) {
   );
 }
 
-function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
+function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   const GAME_KEY = "nmm";
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
@@ -1525,7 +1528,7 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
     return (
       <FreemiumGate
         t={t} gameLabel="Nine Men's Morris" modeLabel={mode === "play" ? "Play" : "Challenge"} onBack={onBack}
-        onUnlock={onUnlock} unlocking={unlocking}
+        onUnlock={onUnlock} unlocking={unlocking} checkoutError={checkoutError}
         restoreEmail={restoreEmail} setRestoreEmail={setRestoreEmail} restoreStatus={restoreStatus}
         onSubmitRestore={onSubmitRestore} showRestoreForm={showRestoreForm} setShowRestoreForm={setShowRestoreForm}
       />
@@ -1767,6 +1770,7 @@ function AncientGamesBundle() {
   const [isPro, setIsPro] = useState(() => !!loadProRecord());
   const [freemium, setFreemium] = useState(() => loadFreemiumState());
   const [checkoutBusy, setCheckoutBusy] = useState(false);
+  const [checkoutError, setCheckoutError] = useState("");
   const [restoreEmail, setRestoreEmail] = useState("");
   const [restoreStatus, setRestoreStatus] = useState("");
   const [showRestoreForm, setShowRestoreForm] = useState(false);
@@ -1785,8 +1789,19 @@ function AncientGamesBundle() {
           const record = { activatedAt: Date.now(), source: "checkout" };
           writeProRecord(record);
           setIsPro(true);
+        } else {
+          setCheckoutError(`Payment didn't verify as complete (${res.reason || "unknown reason"}). If you were charged, use "Already purchased? Restore it" below with the email you paid with.`);
         }
-      } catch (e) { /* silently fail — worst case they just see the free-tier gate and can hit restore */ }
+      } catch (e) {
+        // A failure here is quiet-by-design in one sense — it happens on
+        // page load, not from a button the person just pressed, so a loud
+        // error banner immediately on arrival would be jarring. But
+        // "silent" should never mean "invisible everywhere" — logging it
+        // means a real failure is still discoverable via DevTools instead
+        // of vanishing without a trace, which is the exact mistake being
+        // fixed in startCheckout() below.
+        console.error("Checkout activation failed:", e);
+      }
       finally {
         const url = new URL(window.location.href);
         url.searchParams.delete("session_id");
@@ -1806,11 +1821,13 @@ function AncientGamesBundle() {
 
   async function startCheckout() {
     setCheckoutBusy(true);
+    setCheckoutError("");
     try {
       const res = await bundleApiPost("/checkout/create", {});
       window.location.href = res.url;
     } catch (e) {
       setCheckoutBusy(false);
+      setCheckoutError(e.message || "Couldn't reach the payments server. Try again in a moment.");
     }
   }
 
@@ -1845,7 +1862,7 @@ function AncientGamesBundle() {
 
   const shared = {
     isPro, freemium, onGameCompleted: recordGameCompleted,
-    onUnlock: startCheckout, unlocking: checkoutBusy,
+    onUnlock: startCheckout, unlocking: checkoutBusy, checkoutError,
     restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm,
   };
 
@@ -1870,7 +1887,7 @@ function AncientGamesBundle() {
         </div>
       </div>
 
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 24, flexWrap: "wrap", justifyContent: "center" }}>
+      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap", justifyContent: "center" }}>
         <button onClick={() => setThemeKey(themeKey === "light" ? "dark" : "light")} style={pillStyle(t, true)}>
           {themeKey === "light" ? "☀️ Light" : "🌙 Dark"}
         </button>
@@ -1882,6 +1899,9 @@ function AncientGamesBundle() {
           </button>
         )}
       </div>
+      {checkoutError && (
+        <div style={{ fontSize: 12, color: "#ff6b5b", maxWidth: 300, textAlign: "center", marginBottom: 24 }}>{checkoutError}</div>
+      )}
 
       <div style={{ display: "flex", flexDirection: "column", gap: 14, width: "100%", alignItems: "center" }}>
         <GameCard
