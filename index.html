@@ -534,15 +534,15 @@ function chooseUrAiMove(youPos, cpuPos, aiSide, rollValue, variant, depth = UR_S
 // runic motto and SCVD.app brand mark (deliberately fixed series
 // branding, not per-game content, per the original comment in that file).
 // Only the per-game props (seriesLabel/gameTitle/gameTagline/crawlText)
-// and the INTRO_SEEN_KEY differ below, once per game — plus, now,
-// crawlDurationMs. The crawl travels a FIXED distance (-170vh) in
-// whatever time it's given, regardless of how much text is actually in
-// it — so a longer crawlText needs a longer crawlDurationMs or it
-// visibly hasn't cleared the screen before the motto starts fading in on
-// top of it. 26000ms was tuned specifically for Hnefatafl's 724-character
-// crawl; Ur's and NMM's are both longer and get their own values below,
-// scaled to the same characters-per-second rate rather than an arbitrary
-// flat add-on.
+// and the INTRO_SEEN_KEY differ below, once per game — plus
+// crawlDurationMs, which controls READING SPEED (how fast the text
+// scrolls by). The DISTANCE the crawl needs to travel to actually clear
+// the screen is measured from the real rendered text below, not guessed —
+// see the crawlDistancePx logic in the component itself. crawlDurationMs
+// is still worth setting per-game so a longer crawl doesn't fly past too
+// fast to read; 26000ms was the value tuned for Hnefatafl's 724-character
+// crawl, and Ur's/NMM's/Jumpin' Pin's longer ones each get their own
+// slower value, scaled to roughly the same characters-per-second rate.
 const TITLE_CARD_MS = 3500;
 const CRAWL_DURATION_MS = 26000; // default, used if a game doesn't pass its own crawlDurationMs
 const CRAWL_FADE_OVERLAP_MS = 3000;
@@ -555,6 +555,26 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, motto, mot
   const mottoDelayMs = crawlEndMs - CRAWL_FADE_OVERLAP_MS;
   const brandDelayMs = mottoDelayMs + MOTTO_MS;
   const introTotalMs = brandDelayMs + BRAND_MS;
+
+  // The crawl block starts with its TOP edge at the bottom of the screen
+  // (top: 100%) and travels upward. For it to actually clear the screen,
+  // it has to travel far enough that its own BOTTOM edge — which starts
+  // one whole block-height further down, off-screen — passes the top of
+  // the viewport too. That distance is (viewport height + block height),
+  // not a flat guess. -170vh was tuned by eye against Hnefatafl's
+  // specific crawl and quietly stopped being enough the moment any other
+  // game's text ran longer — worse, giving it more TIME to travel that
+  // same fixed distance (the fix tried last time) only made it crawl
+  // slower over the same too-short trip, it never actually went any
+  // further. Measuring the real rendered height here instead means this
+  // can't recur for any future game's crawl, however long.
+  const crawlRef = useRef(null);
+  const [crawlDistancePx, setCrawlDistancePx] = useState(() => (typeof window !== "undefined" ? window.innerHeight * 1.7 : 1200));
+  useEffect(() => {
+    if (crawlRef.current) {
+      setCrawlDistancePx(window.innerHeight + crawlRef.current.scrollHeight);
+    }
+  }, [crawlText]);
 
   useEffect(() => {
     const timer = setTimeout(onDone, introTotalMs);
@@ -609,7 +629,7 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, motto, mot
           position: "absolute", bottom: 0, left: 0, right: 0, height: "100%",
           transformOrigin: "50% 100%", transform: "rotateX(33deg)",
         }}>
-          <div style={{
+          <div ref={crawlRef} style={{
             position: "absolute", left: "50%", top: "100%", width: "92%", maxWidth: 560,
             animation: `crawlUp ${crawlMs}ms linear forwards`,
             animationDelay: `${TITLE_CARD_MS}ms`,
@@ -670,7 +690,7 @@ function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, motto, mot
         @keyframes crawlUp {
           0% { transform: translateX(-50%) translateY(0); opacity: 1; }
           88% { opacity: 1; }
-          100% { transform: translateX(-50%) translateY(-170vh); opacity: 0; }
+          100% { transform: translateX(-50%) translateY(-${crawlDistancePx}px); opacity: 0; }
         }
         @keyframes mottoFade {
           0% { opacity: 0; }
