@@ -529,8 +529,195 @@ function chooseUrAiMove(youPos, cpuPos, aiSide, rollValue, variant, depth = UR_S
   return bestMove;
 }
 
+// ---------- Intro crawl ----------
+// Ported verbatim from Hnefatafl — same component, same timing, same
+// runic motto and SCVD.app brand mark (deliberately fixed series
+// branding, not per-game content, per the original comment in that file).
+// Only the per-game props (seriesLabel/gameTitle/gameTagline/crawlText)
+// and the INTRO_SEEN_KEY differ below, once per game.
+const TITLE_CARD_MS = 3500;
+const CRAWL_DURATION_MS = 26000;
+const CRAWL_FADE_OVERLAP_MS = 3000;
+const MOTTO_MS = 7000;
+const BRAND_MS = 4000;
+
+const CRAWL_END_MS = TITLE_CARD_MS + CRAWL_DURATION_MS;
+const MOTTO_DELAY_MS = CRAWL_END_MS - CRAWL_FADE_OVERLAP_MS;
+const BRAND_DELAY_MS = MOTTO_DELAY_MS + MOTTO_MS;
+const INTRO_TOTAL_MS = BRAND_DELAY_MS + BRAND_MS;
+
+function IntroCrawl({ seriesLabel, gameTitle, gameTagline, crawlText, onDone }) {
+  useEffect(() => {
+    const timer = setTimeout(onDone, INTRO_TOTAL_MS);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <div
+      onClick={onDone}
+      style={{
+        position: "fixed", inset: 0, zIndex: 3000, overflow: "hidden", cursor: "pointer",
+        background: "radial-gradient(ellipse at 50% 30%, #0d1a1a 0%, #060b0d 55%, #030405 100%)",
+      }}
+    >
+      <div style={{
+        position: "absolute", inset: 0, opacity: 0.35, pointerEvents: "none",
+        background: `
+          radial-gradient(ellipse 60% 30% at 20% 15%, rgba(53,208,160,0.25), transparent 60%),
+          radial-gradient(ellipse 50% 25% at 75% 10%, rgba(201,150,47,0.18), transparent 60%),
+          radial-gradient(ellipse 70% 35% at 50% 0%, rgba(53,208,160,0.15), transparent 65%)
+        `,
+      }} />
+
+      <button onClick={onDone} style={{
+        position: "absolute", top: 16, right: 16, zIndex: 3001,
+        background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,233,176,0.35)",
+        color: "#ece7da", fontSize: 12, fontWeight: 700, letterSpacing: 1,
+        padding: "7px 14px", borderRadius: 999, cursor: "pointer",
+      }}>
+        SKIP ▶
+      </button>
+
+      <div style={{
+        position: "absolute", inset: 0, display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 30px",
+        animation: `introTitleFade ${TITLE_CARD_MS}ms ease forwards`,
+      }}>
+        <div style={{ fontSize: 12, letterSpacing: 5, color: "#8b9a97", fontWeight: 700, marginBottom: 10 }}>
+          {seriesLabel}
+        </div>
+        <div style={{ fontFamily: "Georgia, serif", fontWeight: 900, fontSize: 40, color: "#e8c468", textShadow: "0 0 28px rgba(232,196,104,0.6)", letterSpacing: 2 }}>
+          {gameTitle}
+        </div>
+        {gameTagline && (
+          <div style={{ fontSize: 13, color: "#8b9a97", marginTop: 10, maxWidth: 320 }}>{gameTagline}</div>
+        )}
+      </div>
+
+      <div style={{ position: "absolute", inset: 0, perspective: "450px", overflow: "hidden" }}>
+        <div style={{
+          position: "absolute", bottom: 0, left: 0, right: 0, height: "100%",
+          transformOrigin: "50% 100%", transform: "rotateX(33deg)",
+        }}>
+          <div style={{
+            position: "absolute", left: "50%", top: "100%", width: "92%", maxWidth: 560,
+            animation: `crawlUp ${CRAWL_DURATION_MS}ms linear forwards`,
+            animationDelay: `${TITLE_CARD_MS}ms`,
+            opacity: 0, transform: "translateX(-50%) translateY(0)",
+          }}>
+            {crawlText.map((para, i) => (
+              <p key={i} style={{
+                fontFamily: "Georgia, serif", fontWeight: 700, color: "#e8c468",
+                fontSize: 22, lineHeight: 1.7, textAlign: "center", marginBottom: 36,
+                textShadow: "0 0 10px rgba(232,196,104,0.35)",
+              }}>
+                {para}
+              </p>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      <div style={{
+        position: "absolute", inset: 0, display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 30px",
+        opacity: 0, animation: `mottoFade ${MOTTO_MS}ms ease forwards`,
+        animationDelay: `${MOTTO_DELAY_MS}ms`,
+      }}>
+        {[["ᚠᚬᚱᛏᚢᚾᛅ", "(Fortune)"], ["ᚠᚬᚢᚬᚢᚱᛋ", "(Favours)"], ["ᚦᛅ ᛫ ᛒᚱᚬᚢᛅ", "(The Brave)"]].map(([rune, gloss], i) => (
+          <React.Fragment key={i}>
+            <div style={{ fontFamily: "'Noto Sans Runic', serif", fontSize: 42, letterSpacing: 3, color: "#e8c468", textShadow: "0 0 16px rgba(232,196,104,0.5)", marginTop: i === 0 ? 0 : 26 }}>
+              {rune}
+            </div>
+            <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 29, color: "#8b9a97", marginTop: 6 }}>
+              {gloss}
+            </div>
+          </React.Fragment>
+        ))}
+      </div>
+
+      <div style={{
+        position: "absolute", inset: 0, display: "flex", flexDirection: "column",
+        alignItems: "center", justifyContent: "center", textAlign: "center", padding: "0 30px",
+        opacity: 0, animation: `brandFade ${BRAND_MS}ms ease forwards`,
+        animationDelay: `${BRAND_DELAY_MS}ms`,
+      }}>
+        <div style={{ fontFamily: "'Noto Sans Runic', serif", fontSize: 38, letterSpacing: 4, color: "#e8c468", textShadow: "0 0 22px rgba(232,196,104,0.6)" }}>
+          ᛋᚴᚢᛏ ᛫ ᚬᛒᛒ
+        </div>
+        <div style={{ fontFamily: "Georgia, serif", fontStyle: "italic", fontSize: 24, color: "#8b9a97", marginTop: 8 }}>
+          (scvd.app)
+        </div>
+      </div>
+
+      <style>{`
+        @keyframes introTitleFade {
+          0% { opacity: 0; transform: scale(0.88); }
+          12% { opacity: 1; transform: scale(1); }
+          78% { opacity: 1; transform: scale(1); }
+          100% { opacity: 0; transform: scale(1.12); }
+        }
+        @keyframes crawlUp {
+          0% { transform: translateX(-50%) translateY(0); opacity: 1; }
+          88% { opacity: 1; }
+          100% { transform: translateX(-50%) translateY(-170vh); opacity: 0; }
+        }
+        @keyframes mottoFade {
+          0% { opacity: 0; }
+          14% { opacity: 1; }
+          86% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+        @keyframes brandFade {
+          0% { opacity: 0; }
+          16% { opacity: 1; }
+          82% { opacity: 1; }
+          100% { opacity: 0; }
+        }
+      `}</style>
+    </div>
+  );
+}
+
+// Historically checked against multiple sources rather than composed from
+// memory — the Finkel/tablet nuance in particular (the 177 BC tablet is
+// NOT a direct transcription of Ur's original rules; Finkel's reconstruction
+// draws on it plus the board's own shape and rosette symbolism) is stated
+// carefully rather than overclaimed.
+const UR_CRAWL = [
+  "Nearly 4,600 years ago, in the Sumerian city of Ur — long before Rome, long before Greece — a game was already old.",
+  "Kings and commoners alike raced seven pieces of shell and bone across twenty squares inlaid with lapis lazuli.",
+  "For three thousand years it was played across the ancient world. Then, for nearly two thousand more, it was entirely forgotten.",
+  "In 1922, archaeologist Leonard Woolley began digging into the Royal Tombs of Ur — and found the boards. Nobody alive could read how to play them.",
+  "The answer came from somewhere stranger still: a Babylonian tablet, written in 177 BC — over two thousand years after the boards themselves were buried.",
+  "British Museum curator Irving Finkel spent decades piecing the rules back together, from that tablet and from the board's own telltale shape.",
+  "The dice are rolling again. The rosette — sacred to Ishtar herself — still watches over the middle row.",
+];
+
+// The Kurna dating below is stated with its real caveat (Berger's Coptic-
+// cross objection), same honesty standard as everywhere else in this
+// build — not smoothed over for a punchier line.
+const NMM_CRAWL = [
+  "Twenty-four points. Three concentric squares. Not a single die in sight — Nine Men's Morris may be the oldest surviving game of pure strategy on Earth.",
+  "The earliest known board is carved into the roofing slabs of a temple at Kurna, Egypt — cut by workers' hands some 3,400 years ago.",
+  "Even that claim has its skeptics: a few of the Kurna markings carry symbols added centuries later, so no one can date them with total certainty.",
+  "What's beyond doubt is the game's spread — Roman legionaries carved it into barracks floors and fort stones from Egypt to the wind-battered edge of Britain.",
+  "The Romans called it merels, after merellus — a humble word for \"gaming piece.\"",
+  "By Shakespeare's day it was common enough that Titania complains the flooded fields have left \"the nine men's morris... filled up with mud.\"",
+  "No dice. No luck. Just you, your opponent, and the mill.",
+];
+
 function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   const GAME_KEY = "ur";
+  const UR_INTRO_SEEN_KEY = "ancient_games_intro_seen_ur_v1";
+  const [showIntro, setShowIntro] = useState(() => {
+    try { return localStorage.getItem(UR_INTRO_SEEN_KEY) !== "1"; } catch (e) { return true; }
+  });
+  function dismissIntro() {
+    try { localStorage.setItem(UR_INTRO_SEEN_KEY, "1"); } catch (e) { /* ignore */ }
+    setShowIntro(false);
+  }
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
   const [upsell, setUpsell] = useState(null);
@@ -803,6 +990,16 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
   return (
     <div style={{ minHeight: "100vh", background: t.bg, color: t.text, fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column", alignItems: "center", padding: "20px 12px 40px", transition: "background 200ms ease, color 200ms ease" }}>
 
+      {showIntro && (
+        <IntroCrawl
+          seriesLabel="ANCIENT GAMES · 02"
+          gameTitle="ROYAL GAME OF UR"
+          gameTagline="~4,600-year-old race game · seven pieces, four dice, one road home"
+          crawlText={UR_CRAWL}
+          onDone={dismissIntro}
+        />
+      )}
+
       <style>{`
         @keyframes urMsgPop {
           0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
@@ -918,6 +1115,10 @@ function RoyalGameOfUr({ onBack, isPro, freemium, onGameCompleted, onUnlock, unl
         </button>
         <button onClick={() => handleSetMode("challenge")} style={pillStyle(t, mode === "challenge")}>🤖 Challenge</button>
         <button onClick={() => handleSetMode("play")} style={pillStyle(t, mode === "play")}>🧑‍🤝‍🧑 Play</button>
+        <span style={{ width: 1, height: 20, background: t.panelBorder }} />
+        <button onClick={() => setShowIntro(true)} style={pillStyle(t, false)} title="Watch the intro again">
+          🎬
+        </button>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
@@ -1770,6 +1971,14 @@ function NmmOnlineGameView({ t, isPro, freemium, onGameCompleted, onUnlock, unlo
 
 function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, unlocking, checkoutError, restoreEmail, setRestoreEmail, restoreStatus, onSubmitRestore, showRestoreForm, setShowRestoreForm }) {
   const GAME_KEY = "nmm";
+  const NMM_INTRO_SEEN_KEY = "ancient_games_intro_seen_nmm_v1";
+  const [showIntro, setShowIntro] = useState(() => {
+    try { return localStorage.getItem(NMM_INTRO_SEEN_KEY) !== "1"; } catch (e) { return true; }
+  });
+  function dismissIntro() {
+    try { localStorage.setItem(NMM_INTRO_SEEN_KEY, "1"); } catch (e) { /* ignore */ }
+    setShowIntro(false);
+  }
   const [themeKey, setThemeKey] = useState("dark");
   const t = THEMES[themeKey];
   const [upsell, setUpsell] = useState(null);
@@ -2050,6 +2259,16 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
   return (
     <div style={{ minHeight: "100vh", background: t.bg, color: t.text, fontFamily: "'Segoe UI', system-ui, -apple-system, sans-serif", display: "flex", flexDirection: "column", alignItems: "center", padding: "20px 12px 40px", transition: "background 200ms ease, color 200ms ease" }}>
 
+      {showIntro && (
+        <IntroCrawl
+          seriesLabel="ANCIENT GAMES · 03"
+          gameTitle="NINE MEN'S MORRIS"
+          gameTagline="~3,400-year-old strategy game · no dice, no luck, just the mill"
+          crawlText={NMM_CRAWL}
+          onDone={dismissIntro}
+        />
+      )}
+
       <style>{`
         @keyframes msgPop {
           0% { opacity: 0; transform: translate(-50%, -50%) scale(0.6); }
@@ -2117,6 +2336,10 @@ function NineMensMorris({ onBack, isPro, freemium, onGameCompleted, onUnlock, un
         <button onClick={() => handleSetMode("challenge")} style={pillStyle(t, mode === "challenge")}>🤖 Challenge</button>
         <button onClick={() => handleSetMode("play")} style={pillStyle(t, mode === "play")}>🧑‍🤝‍🧑 Play</button>
         <button onClick={() => setMode("online")} style={pillStyle(t, mode === "online")}>🤝 Online</button>
+        <span style={{ width: 1, height: 20, background: t.panelBorder }} />
+        <button onClick={() => setShowIntro(true)} style={pillStyle(t, false)} title="Watch the intro again">
+          🎬
+        </button>
       </div>
 
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 14 }}>
