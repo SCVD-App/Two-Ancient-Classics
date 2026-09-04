@@ -2743,12 +2743,24 @@ function AncientGamesBundle() {
 
   // Detect a restore-link click (?restore=TOKEN) on load, same pattern as
   // the checkout redirect above.
+  //
+  // Strips a possible "id-" prefix defensively: a raw "=" immediately
+  // followed by two hex-looking characters is a real email-transport
+  // hazard (quoted-printable encoding uses exactly that "=XY" pattern as
+  // an escape sequence), and every UUID token starts with hex — confirmed
+  // happening for real on Hnefatafl's restore link, where "=09..." got
+  // silently decoded as a literal tab character mid-token. The fix is an
+  // "id-" prefix on the Worker side (not valid hex, can't be misread as a
+  // QP escape) — this frontend doesn't have that fix live in its own
+  // worker.js yet, but stripping the prefix here now is harmless (a no-op
+  // until the Worker actually adds it) and saves a second round-trip
+  // later.
   useEffect(() => {
     const restoreToken = new URLSearchParams(window.location.search).get("restore");
     if (!restoreToken) return;
     (async () => {
       try {
-        const res = await bundleApiPost("/restore/confirm", { token: restoreToken });
+        const res = await bundleApiPost("/restore/confirm", { token: restoreToken.replace(/^id-/, "") });
         if (res.activated) { writeProRecord({ activatedAt: Date.now(), source: "restore" }); setIsPro(true); }
       } catch (e) { /* ignore — they'll see the gate and can retry */ }
       finally {
@@ -2778,6 +2790,7 @@ function AncientGamesBundle() {
       const fromUrl = asUrl.searchParams.get("restore");
       if (fromUrl) token = fromUrl;
     } catch (e) { /* not a URL — use the raw paste as-is */ }
+    token = token.replace(/^id-/, ""); // defensive strip — see the useEffect above for why
     setRestoreStatus("Checking…");
     try {
       const res = await bundleApiPost("/restore/confirm", { token });
